@@ -94,17 +94,22 @@ tr{page-break-inside:avoid;}
     try{
       if(!pdfLib) pdfLib=loadScript(['https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js','https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.1/dist/html2pdf.bundle.min.js']).catch(function(e){ pdfLib=null; throw e; });
       await pdfLib;
-      var el=$('page'); el.classList.add('pdfmode');
+      // Render a copy pinned to the top-left corner at a fixed page width. Capturing the centered,
+      // scrolled page directly cut off its left side.
+      window.scrollTo(0,0);
+      var el=$('page').cloneNode(true); el.id='pdfCopy'; el.classList.add('pdfmode');
+      el.style.cssText='width:700px;max-width:none;box-sizing:border-box;margin:0;padding:0;border:none;border-radius:0;background:#fff;';
       var name=('Technician Review - '+tech+' - '+from+' to '+to).replace(/[\\/:*?"<>|]+/g,' ')+'.pdf';
-      await window.html2pdf().set({
-        margin:[10,10,12,10], filename:name, image:{type:'jpeg',quality:0.95},
-        html2canvas:{scale:2,useCORS:true,backgroundColor:'#ffffff',windowWidth:1000},
-        jsPDF:{unit:'mm',format:'letter',orientation:'portrait'},
-        pagebreak:{mode:['css','legacy'],avoid:['tr','.kpi','.note','.cat','li','h2','.rhead']}
-      }).from(el).save();
-      el.classList.remove('pdfmode');
+      try{
+        await window.html2pdf().set({
+          margin:[10,10,12,10], filename:name, image:{type:'jpeg',quality:0.95},
+          html2canvas:{scale:2,useCORS:true,backgroundColor:'#ffffff',scrollX:0,scrollY:0},
+          jsPDF:{unit:'mm',format:'letter',orientation:'portrait'},
+          pagebreak:{mode:['css','legacy'],avoid:['tr','.kpi','.note','.cat','li','h2','.rhead']}
+        }).from(el).save();
+      } finally {}
       hint.textContent='Saved — check your Downloads folder.';
-    }catch(e){ $('page').classList.remove('pdfmode'); hint.textContent='Couldn’t build the PDF: '+e.message; }
+    }catch(e){ hint.textContent='Couldn’t build the PDF: '+e.message; }
     b.disabled=false; b.textContent=old;
   });
 
