@@ -952,7 +952,7 @@ tr.reviewed td{opacity:.72;}
   function openReport(){
     var r=computeRange();
     if(!state.tech){ alert('Pick a technician first (Technician menu), then click Technician report.'); $('techSel').focus(); return; }
-    window.open('report.html?tech='+encodeURIComponent(state.tech)+'&from='+r.from+'&to='+r.to, '_blank');
+    window.open('report.html?tech='+encodeURIComponent(state.tech)+'&from='+r.from+'&to='+r.to+'&v='+Date.now(), '_blank');
   }
   $('techSel').addEventListener('change', function(){ state.tech=this.value; state.limit=200; render(); });
   $('flagSel').addEventListener('change', function(){ state.flag=this.value; state.limit=200; render(); });
