@@ -271,7 +271,7 @@ tr.reviewed td{opacity:.72;}
   var ST = 'https://go.servicetitan.com/#/';
   var FLAG_LABELS = {
     no_options:'No options presented', one_option:'Only one option',
-    po_not_billed:'PO costs, $0 invoiced', sold_not_found:'Sold, not billed yet', general_time:'General Time', gt_option:'General Time option', po_not_recorded:'PO not recorded as materials', materials_not_billed:'Material cost, nothing billed', no_writeup:'No write-up',
+    po_not_billed:'PO costs, $0 invoiced', sold_not_found:'Sold, not billed yet', general_time:'Grid Task', gt_option:'Grid Task option', po_not_recorded:'PO not recorded as materials', materials_not_billed:'Material cost, nothing billed', no_writeup:'No write-up',
     negative_margin:'Negative margin', material_not_recorded:'Material likely not recorded', high_material_cost:'Material cost over 30% of revenue', short_visit:'Very short visit', long_visit:'Long visit', replace_vs_new:'Billed as replacement, looks new',
     ai_not_billed:'Work done, not billed', ai_billed_not_described:'Billed, not described', ai_options:'Options gap',
     ai_writeup:'Write-up issue', ai_other:'Review note', ai_issue:'Review note', ai_purchase:'What was bought'
@@ -283,8 +283,8 @@ tr.reviewed td{opacity:.72;}
     no_options:'No estimate was built on this visit. On a system check or service call the tech should almost always find something to offer. Check: were there really no recommendations?',
     one_option:'Only one estimate was built. Customers usually do better with a choice (good / better / best). Check: was a second option reasonable?',
     po_not_billed:'Money was spent on a purchase order for this job but the invoice is $0. Check: is the work billed on another job, is it warranty, or was it missed?',
-    general_time:'The tech billed a General Time (Grid Task) line, where they pick the hours and material allowance themselves, instead of a pricebook task. Where a matching pricebook task exists, it is shown with its price at the same member/standard tier so you can see whether the customer was charged more or less than your price for that work. Custom work with no task is normal; vague descriptions are not.',
-    gt_option:'This estimate option costs exactly what a General Time (Grid Task) line costs, so it was almost certainly built from General Time instead of pricebook tasks (the estimates report has no line items, so this is detected by price). Where a matching pricebook task exists, its price is shown so you can see whether the option was priced below or above your pricebook.',
+    general_time:'The tech billed a Grid Task line, where they pick the hours and material allowance themselves, instead of a pricebook task. Where a matching pricebook task exists, it is shown with its price at the same member/standard tier so you can see whether the customer was charged more or less than your price for that work. Custom work with no task is normal; vague descriptions are not.',
+    gt_option:'This estimate option costs exactly what a Grid Task line costs, so it was almost certainly built from a Grid Task instead of pricebook tasks (the estimates report has no line items, so this is detected by price). Where a matching pricebook task exists, its price is shown so you can see whether the option was priced below or above your pricebook.',
     sold_not_found:'An estimate was sold on this job but it isn\u2019t billed here, and no later job for this customer has an invoice matching it (checked for 14+ days). Check: was the work scheduled, done, or cancelled?',
     po_not_recorded:'Parts were bought on a purchase order for this job, but little or nothing was entered on the invoice as materials used, so job costing and inventory are off. Check the PO in ServiceTitan (Job Costing / Purchasing) against the MAT lines under What was billed.',
     materials_not_billed:'Materials were used from stock but nothing was billed. Check: warranty, callback, or missed charge?',
@@ -618,7 +618,7 @@ tr.reviewed td{opacity:.72;}
       ['all', avgOpt.toFixed(1), 'Avg options per opportunity visit', ''],
       ['f:no_options', checksNo.toLocaleString(), 'System checks with no estimate (of '+checks.length+')', checksNo?'warn':''],
       ['f:po_not_billed', money(poAmt), 'PO costs on $0 invoices ('+poNB.length+' jobs)', poAmt?'warn':''],
-      ['f:general_time', money(gtStats(list).billed), 'General Time billed ('+gtStats(list).lines+' lines, '+gtStats(list).under+' under task price)', gtStats(list).under?'warn':''],
+      ['f:general_time', money(gtStats(list).billed), 'Grid Tasks billed ('+gtStats(list).lines+' lines, '+gtStats(list).under+' under task price)', gtStats(list).under?'warn':''],
       ['ai', ai.toLocaleString(), 'Claude review issues ('+reviewed+' reviewed)', ai?'warn':'']
     ];
     $('stats').innerHTML = S.map(function(s){ return '<div class="stat '+s[3]+(state.flag===s[0]&&s[0]!=='all'?' active':'')+'" data-f="'+s[0]+'"><div class="num">'+s[1]+'</div><div class="lbl">'+esc(s[2])+'</div></div>'; }).join('');
@@ -724,7 +724,7 @@ tr.reviewed td{opacity:.72;}
     h+='<div class="card"><h4>What was billed</h4>'+b+'</div>';
     // estimates
     var es = j.estimates.slice().sort(function(a,b){ var o={Sold:0,Open:1,Dismissed:2}; return (o[a.status]||3)-(o[b.status]||3) || b.subtotal-a.subtotal; });
-    var e = es.length ? es.map(function(x){ return '<div class="est"><div class="hd"><span><span class="st '+esc(x.status)+'">'+esc(x.status||'—')+'</span>'+esc(x.name||'(no name)')+(x.recommended?' <span class="pill info" style="margin:0 0 0 4px;">Recommended</span>':'')+(x.gt?' <span class="pill warn" style="margin:0 0 0 4px;" title="Priced exactly at '+esc(x.gt)+'">General Time</span>':'')+'</span><span>'+money2(x.subtotal)+'</span></div>'+
+    var e = es.length ? es.map(function(x){ return '<div class="est"><div class="hd"><span><span class="st '+esc(x.status)+'">'+esc(x.status||'—')+'</span>'+esc(x.name||'(no name)')+(x.recommended?' <span class="pill info" style="margin:0 0 0 4px;">Recommended</span>':'')+(x.gt?' <span class="pill warn" style="margin:0 0 0 4px;" title="Priced exactly at '+esc(x.gt)+'">Grid Task</span>':'')+'</span><span>'+money2(x.subtotal)+'</span></div>'+
       '<div class="meta">'+[x.createdBy?'By '+esc(x.createdBy):'', x.created?'created '+fdate(x.created):'', x.soldOn?'sold '+fdate(x.soldOn)+(x.soldBy?' by '+esc(x.soldBy):''):''].filter(Boolean).join(' · ')+'</div>'+
       soldWorkLine(j,x)+(x.summary?'<div class="sum">'+esc(x.summary)+'</div>':'')+'</div>'; }).join('')
       : '<div class="none">'+(d.estimatesCount? d.estimatesCount+' estimate(s) on the job, not in the estimates report window.' : 'No estimates built on this job.')+'</div>';
@@ -887,7 +887,7 @@ tr.reviewed td{opacity:.72;}
     });
     Object.values(t).forEach(function(r){ var d=r.depts||{}; r.dept=Object.keys(d).sort(function(a,b){return d[b]-d[a];})[0]||'Other'; });
     var rows=Object.values(t).filter(function(r){return r.jobs>0||r.salesFlags;}).sort(function(a,b){return a.dept.localeCompare(b.dept) || b.jobs-a.jobs;});
-    var H=[['Technician'],['Dept'],['Jobs','n'],['Opportunity visits','n'],['Avg options','n'],['No options','n'],['Estimates','n'],['Sold','n'],['Close rate','n'],['Leads set','n'],['General Time','n'],['GT under task price','n'],['Revenue','n'],['Avg hrs/job','n'],['Need attention','n']];
+    var H=[['Technician'],['Dept'],['Jobs','n'],['Opportunity visits','n'],['Avg options','n'],['No options','n'],['Estimates','n'],['Sold','n'],['Close rate','n'],['Leads set','n'],['Grid Tasks','n'],['GT under task price','n'],['Revenue','n'],['Avg hrs/job','n'],['Need attention','n']];
     $('techHead').innerHTML=H.map(function(h){return '<th class="'+(h[1]?'num':'')+'">'+h[0]+'</th>';}).join('');
     $('techBody').innerHTML=rows.map(function(r){
       var avg=r.opp? r.optSum/r.opp:0, np=r.opp? r.noOpt/r.opp:0;

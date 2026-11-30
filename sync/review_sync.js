@@ -648,7 +648,7 @@ function computeFlags(job, ctx) {
       if (!code) { delete e.gt; return; }
       e.gt = code;
       const m = gm['est:' + e.id];
-      let t = `Option "${e.name || '(no name)'}" (${e.status || '—'}) is priced exactly at General Time ${code} (${money(e.subtotal)})`;
+      let t = `Option "${e.name || '(no name)'}" (${e.status || '—'}) is priced exactly at Grid Task ${code} (${money(e.subtotal)})`;
       let level = 'info';
       if (m && m.taskCode) {
         t += ` — pricebook: ${m.taskName} = ${money(m.taskPrice)}; ` + (Math.abs(m.diff) < 1 ? 'same price' : m.diff > 0 ? `offered ${money(m.diff)} BELOW the task price` : `offered ${money(m.diff)} ABOVE the task price`) + (m.confidence === 'low' ? ' (low-confidence match)' : '');

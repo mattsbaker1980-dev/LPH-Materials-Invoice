@@ -126,9 +126,9 @@ a part covered by a pricebook task that includes that part (e.g. "Install 50 Gal
 heater even if it isn't a MAT line); parts bought for a warranty replacement the write-up mentions; returns or credits.
 Don't repeat this as an `issues` entry — the tool shows it as its own flag.
 
-## General Time (only for jobs that have a `generalTime` block)
+## Grid Task (only for jobs that have a `generalTime` block)
 
-Techs sometimes bill a "General Time" / Grid Task line (`gtCode` like GT-0075-0020 = 0.75 labor hours +
+Techs sometimes bill a Grid Task line (ServiceTitan's "General Time"; always call it a Grid Task in what you write) (`gtCode` like GT-0075-0020 = 0.75 labor hours +
 $20 material allowance, picked by the tech) instead of real pricebook tasks. For each line in
 `generalTime`, read `techDescription` and decide which pricebook task(s) from `candidates` cover the
 work described.
@@ -138,15 +138,15 @@ work described.
   "(2)" counts as one).
 - Return no tasks when none of the candidates genuinely fits, and set `reason`:
   - `"custom_work"` — real work that the pricebook doesn't have a task for (repipes, custom runs,
-    unusual installs). General Time is reasonable here.
+    unusual installs). A Grid Task is reasonable here.
   - `"too_vague"` — the description doesn't say what was done ("Custom Solution", "per quote") —
     a manager can't verify the charge.
   - `"not_work"` — it's a diagnosis, note or warranty placeholder rather than work.
 - Lines whose `line` starts with `est:` are ESTIMATE OPTIONS (not invoice lines) that were priced exactly at a
-  General Time price; `techDescription` is the option's name and summary. Match them the same way — the
+  Grid Task price; `techDescription` is the option's name and summary. Match them the same way — the
   question is which pricebook task(s) the tech should have built the option from.
 - `confidence`: "high" when the task(s) clearly are the same work, "medium" when close, "low" when unsure.
-- Don't compute prices — the tool looks them up. Don't raise General Time as an `issues` entry.
+- Don't compute prices — the tool looks them up. Don't raise Grid Tasks as an `issues` entry.
 
 Return, per job: `"generalTime": [{"line": "<copied>", "tasks": [{"taskCode": "IM23870", "quantity": 1}, ...],
 "reason": null, "confidence": "high", "note": "Furnace ignitor, pressure switch and inducer"}]` — one entry
