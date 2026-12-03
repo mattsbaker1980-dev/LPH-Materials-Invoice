@@ -317,6 +317,8 @@ tr.reviewed td{opacity:.72;}
     var d=j.detail||{}, m=j.materials||{};
     j._dept = dept(j.businessUnit);
     j._rev = m.revenue!=null ? m.revenue : (d.revenue||0);
+    // Refund / credit invoices (e.g. 437269192R, -$1,000) come off the job's revenue, the way the C&T counts it.
+    (function(){ var pos=0, neg=0; (j.invoices||[]).forEach(function(i){ var t=+i.total||0; if(t<0) neg+=t; else pos+=t; }); if(neg<0 && Math.abs(j._rev-pos)<0.01) j._rev+=neg; })();
     j._inv = j.invoices.reduce(function(s,i){return s+(i.total||0);},0);
     j._po = Math.max(j.invoices.reduce(function(s,i){return s+(i.poCost||0)+(i.billCost||0);},0), (j.purchaseCost&&j.purchaseCost.actual)||0);
     j._mat = Math.max(m.materialCost||0, j.invoices.reduce(function(s,i){return s+(i.materialCost||0);},0));

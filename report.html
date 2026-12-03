@@ -198,8 +198,20 @@ tr{page-break-inside:avoid;}
   function derive(j){
     var d=j.detail||{}, m=j.materials||{};
     j._rev = m.revenue!=null ? m.revenue : (d.revenue||0);
+    // Refund / credit invoices (e.g. 437269192R, -$1,000) come off the job's revenue, the way the C&T counts it.
+    (function(){ var pos=0, neg=0; (j.invoices||[]).forEach(function(i){ var t=+i.total||0; if(t<0) neg+=t; else pos+=t; }); if(neg<0 && Math.abs(j._rev-pos)<0.01) j._rev+=neg; })();
     j._opts = Math.max(j.estimates.length, d.estimatesCount||0);
-    j._opp = !NO_OPTION_EXEMPT.test(j.jobType||'') && !d.warranty && !d.recall && !!j.detail;
+    // Warranty visit with the Warranty box left unchecked in ServiceTitan: a $0 job that sold nothing, where the only work
+    // billed is a warranty task (WARR...) or every option is a $0 warranty option. The C&T leaves these off.
+    j._warrOnly = !d.warranty && !!j.detail && !(j._rev>0) && !d.converted && (function(){
+      var est = j.estimates||[], codes = [];
+      (j.invoices||[]).forEach(function(i){ (i.items||[]).forEach(function(it){ if(it.code) codes.push(it.code); }); });
+      if(est.some(function(e){ return e.status==='Sold' && (+e.subtotal||0)>0; })) return false;
+      var warrLines = codes.filter(function(c){ return /^WARR/i.test(c); }).length, otherLines = codes.length - warrLines;
+      var warrOpts = est.filter(function(e){ return /warrant/i.test(e.name||'') && !(+e.subtotal); }).length;
+      return (warrLines>0 && otherLines===0) || (est.length>0 && warrOpts===est.length);
+    })();
+    j._opp = !NO_OPTION_EXEMPT.test(j.jobType||'') && !d.warranty && !j._warrOnly && !d.recall && !!j.detail;
     j._check = /system check|maintenance|tune.?up/i.test(j.jobType||'') && !!j.detail;
     j._soldAmt = j.estimates.filter(function(e){return e.status==='Sold';}).reduce(function(s,e){return s+(e.subtotal||0);},0);
     j._hrs = d.hoursWorked||0;
@@ -218,10 +230,16 @@ tr{page-break-inside:avoid;}
     var bu=String(j.businessUnit||'');
     var ctKind = (/system c|sys ck/i.test(bu) && !/cod/i.test(bu)) ? 'spp' : (/demand/i.test(bu) || /^sewer service/i.test(bu)) ? 'dem' : null;
     j._soldWork = /sold work/i.test(j.jobType||'');
-    j._ctFollow = ctKind && j._soldWork && (j._rev||0) > 0 ? ctKind : null;
+    j._paidWarr = /warranty/i.test(j.jobType||'') && !d.warranty && (j._rev||0) > 0; // a "Warranty Repair" visit that charged the customer
+    j._ctFollow = ctKind && (j._soldWork || j._paidWarr) && (j._rev||0) > 0 ? ctKind : null;
     j._kind = !j._opp ? null : ctKind;
     if(j._kind==='dem' && !(j._rev>0) && !d.converted && j._opts===0) j._kind = null;
+    // Sewer C&T: a $0 Sewer Service call that didn't sell (camera inspection, drain call quoted only) isn't a call run.
+    if(j._kind==='dem' && /^sewer service/i.test(bu) && !(j._rev>0) && !d.converted) j._kind = null;
     j._conv = !!d.converted;
+    // C&T: a system check where a repair task was billed is a money call even if ServiceTitan didn't mark it converted
+    // (e.g. a $69.64 minor service); selling only a retail product (R-... codes, like a bag of salt) doesn't count.
+    if(j._kind==='spp' && !j._conv && j._rev>0 && (j.invoices||[]).some(function(i){ return (i.items||[]).some(function(it){ return (+it.price||0)>0 && it.type==='Service' && !/^R-/i.test(it.code||''); }); })) j._conv = true;
     j._sale = j._rev||0;
   }
   function stats(list){
@@ -282,7 +300,7 @@ tr{page-break-inside:avoid;}
       h+='<div class="kpis" style="margin-top:8px;">'+
         kk('SPP',S.sppJobs,S.sppRate,S.sppAvg,C.sppRate,C.sppAvg,C.sppJobs)+
         kk('Demand',S.demJobs,S.demRate,S.demAvg,C.demRate,C.demAvg,C.demJobs)+'</div>';
-      h+='<div class="muted" style="font-size:11px;margin-top:4px;">SPP: '+S.sppConv+' money calls on '+S.sppJobs+' system checks, '+money(S.sppSales)+' revenue · Demand: '+S.demConv+' money calls on '+S.demJobs+' calls, '+money(S.demSales)+' revenue. Counted like the C&amp;T Mgr report: money calls include sold-work follow-ups; warranty, recall, non-repair, install and COD jobs, and $0 demand visits with no options, aren’t counted as calls run.</div>';
+      h+='<div class="muted" style="font-size:11px;margin-top:4px;">SPP: '+S.sppConv+' money calls on '+S.sppJobs+' system checks, '+money(S.sppSales)+' revenue · Demand: '+S.demConv+' money calls on '+S.demJobs+' calls, '+money(S.demSales)+' revenue. Counted like the C&amp;T Mgr report: money calls include sold-work follow-ups and system checks with a billed repair; warranty (including $0 warranty-only visits), recall, non-repair, install and COD jobs, $0 demand visits with no options, and $0 Sewer Service calls that didn’t sell aren’t counted as calls run; credit invoices come off revenue.</div>';
     }
 
     var pos=[], neg=[];
