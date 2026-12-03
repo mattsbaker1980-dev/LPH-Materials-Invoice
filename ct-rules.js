@@ -17,6 +17,7 @@
  *  - Sales: invoiced revenue (credit/refund invoices subtracted), so average sale = revenue / money calls.
  */
 (function(root){
+  var OPT = {sewerFollowNoMoney:true, sewerPaidIsMoney:true, zeroDemand:'noOptions'};
   var NO_OPTION_EXEMPT = /(sold work|non-repair|install(?!.*estimate)|warranty|recall|callback|punch|permit|inspection only|follow up)/i;
 
   function dept(bu){ var s=String(bu||'').toLowerCase(); if(s.indexOf('hvac')>-1) return s.indexOf('install')>-1 ? 'HVAC Install' : 'HVAC Service'; if(s.indexOf('elec')>-1) return 'Electrical'; if(s.indexOf('sewer')>-1) return s.indexOf('install')>-1 ? 'Sewer Install' : 'Sewer Service'; if(s.indexOf('plumb')>-1) return 'Plumbing'; return 'Other'; }
@@ -44,11 +45,16 @@
     j._soldWork = /sold work/i.test(j.jobType||'');
     j._paidWarr = /warranty/i.test(j.jobType||'') && !d.warranty && (j._rev||0) > 0; // a "Warranty Repair" visit that charged the customer
     j._ctFollow = ctKind && (j._soldWork || j._paidWarr) && (j._rev||0) > 0 ? ctKind : null;
+    var sewer = /^sewer service/i.test(bu);
+    // Sewer C&T: a follow-up's revenue counts, but it isn't counted as another money call.
+    j._followMoney = !!j._ctFollow && !(OPT.sewerFollowNoMoney && sewer);
     j._kind = !j._opp ? null : ctKind;
-    if(j._kind==='dem' && !(j._rev>0) && !d.converted && j._opts===0) j._kind = null;
+    if(j._kind==='dem' && !(j._rev>0) && !d.converted && (OPT.zeroDemand==='none' || (OPT.zeroDemand!=='all' && j._opts===0))) j._kind = null;
     if(j._kind==='dem' && /^sewer service/i.test(bu) && !(j._rev>0) && !d.converted) j._kind = null;
     j._conv = !!d.converted;
     if(j._kind==='spp' && !j._conv && j._rev>0 && inv.some(function(i){ return (i.items||[]).some(function(it){ return (+it.price||0)>0 && it.type==='Service' && !/^R-/i.test(it.code||''); }); })) j._conv = true;
+    // Sewer C&T: a Sewer Service call that collected money is a money call, even if ServiceTitan didn't mark it converted.
+    if(OPT.sewerPaidIsMoney && j._kind==='dem' && sewer && !j._conv && j._rev>0) j._conv = true;
     j._sale = j._rev||0;
     return j;
   }
@@ -56,12 +62,12 @@
   // Adds one classified job into a counter {dc,dm,dr,sc,sm,sr}: calls run, money calls, revenue for Demand / System Check.
   function tally(c, j){
     if(j._kind){ var p=j._kind==='dem'?'d':'s'; c[p+'c']++; c[p+'r']+=j._sale; if(j._conv) c[p+'m']++; }
-    if(j._ctFollow){ var q=j._ctFollow==='dem'?'d':'s'; c[q+'m']++; c[q+'r']+=j._sale; }
+    if(j._ctFollow){ var q=j._ctFollow==='dem'?'d':'s'; if(j._followMoney) c[q+'m']++; c[q+'r']+=j._sale; }
     return c;
   }
   function emptyCounts(){ return {dc:0,dm:0,dr:0,sc:0,sm:0,sr:0}; }
 
-  var api = { NO_OPTION_EXEMPT:NO_OPTION_EXEMPT, dept:dept, classify:classify, tally:tally, emptyCounts:emptyCounts };
+  var api = { OPT:OPT, NO_OPTION_EXEMPT:NO_OPTION_EXEMPT, dept:dept, classify:classify, tally:tally, emptyCounts:emptyCounts };
   root.LPHCT = api;
   if(typeof module!=='undefined' && module.exports) module.exports = api;
 })(typeof window!=='undefined' ? window : globalThis);

@@ -212,7 +212,7 @@ tr{page-break-inside:avoid;}
       sppJobs:0, sppConv:0, sppSales:0, demJobs:0, demConv:0, demSales:0, gtLines:0, gtLinesQ:0, gtOptions:0, gtOptionsOk:0, gtBilled:0, gtUnder:0, gtVague:0, poIssues:0, writeupIssues:0, notBilled:0};
     list.forEach(function(j){
       if(j._kind){ s[j._kind+'Jobs']++; s[j._kind+'Sales']+=j._sale; if(j._conv) s[j._kind+'Conv']++; }
-      if(j._ctFollow){ s[j._ctFollow+'Conv']++; s[j._ctFollow+'Sales']+=j._sale; }
+      if(j._ctFollow){ if(j._followMoney) s[j._ctFollow+'Conv']++; s[j._ctFollow+'Sales']+=j._sale; }
       s.rev+=j._rev; s.hrs+=j._hrs; if(j._warn.length) s.flagged++;
       if(j._opp){ s.opp++; s.optSum+=j._opts; if(j._opts===0) s.noOpt++; }
       if(j._check){ s.checks++; if(j._opts===0) s.checksNo++; }
