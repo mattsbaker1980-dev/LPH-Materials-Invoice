@@ -69,9 +69,10 @@ tr{page-break-inside:avoid;}
   <div style="display:flex;gap:10px;align-items:center;"><span class="hint" id="pdfHint">Saves the report as a PDF file (no print window).</span><button class="btn" id="pdfBtn">Download PDF</button></div></div>
 <div class="page" id="page"><div class="loading">Building report…</div></div>
 
+<script src="ct-rules.js"></script>
 <script>
 (function(){
-  var NO_OPTION_EXEMPT = /(sold work|non-repair|install(?!.*estimate)|warranty|recall|callback|punch|permit|inspection only|follow up)/i;
+  var NO_OPTION_EXEMPT = LPHCT.NO_OPTION_EXEMPT; // C&T counting rules live in ct-rules.js (shared with the Performance Tracker)
   var LABEL = { no_options:'No options presented', one_option:'Only one option', po_not_billed:'PO costs on a $0 invoice', sold_not_found:'Sold work not billed yet',
     general_time:'Grid Task used', gt_option:'Option built from a Grid Task', po_not_recorded:'PO parts not recorded as materials', materials_not_billed:'Material cost, nothing billed', no_writeup:'No write-up',
     negative_margin:'Negative margin', material_not_recorded:'Material likely not recorded', high_material_cost:'Material cost over 30% of revenue', short_visit:'Very short visit', long_visit:'Long visit', replace_vs_new:'Billed as a replacement, looked like a new install', ai_not_billed:'Work described but not billed',
@@ -197,21 +198,7 @@ tr{page-break-inside:avoid;}
   function applyText(j,x){ if(!x) return; if(j.materials) j.materials.bookingNotes=x.b||''; j.invoices.forEach(function(i){ i.summary=(x.i||{})[i.invoiceNumber]||''; (i.items||[]).forEach(function(it){ var g=(x.g||{})[it.code+'|'+it.price]; if(g) it.desc=g; }); }); j.estimates.forEach(function(e){ e.summary=(x.e||{})[e.id]||''; }); }
   function derive(j){
     var d=j.detail||{}, m=j.materials||{};
-    j._rev = m.revenue!=null ? m.revenue : (d.revenue||0);
-    // Refund / credit invoices (e.g. 437269192R, -$1,000) come off the job's revenue, the way the C&T counts it.
-    (function(){ var pos=0, neg=0; (j.invoices||[]).forEach(function(i){ var t=+i.total||0; if(t<0) neg+=t; else pos+=t; }); if(neg<0 && Math.abs(j._rev-pos)<0.01) j._rev+=neg; })();
-    j._opts = Math.max(j.estimates.length, d.estimatesCount||0);
-    // Warranty visit with the Warranty box left unchecked in ServiceTitan: a $0 job that sold nothing, where the only work
-    // billed is a warranty task (WARR...) or every option is a $0 warranty option. The C&T leaves these off.
-    j._warrOnly = !d.warranty && !!j.detail && !(j._rev>0) && !d.converted && (function(){
-      var est = j.estimates||[], codes = [];
-      (j.invoices||[]).forEach(function(i){ (i.items||[]).forEach(function(it){ if(it.code) codes.push(it.code); }); });
-      if(est.some(function(e){ return e.status==='Sold' && (+e.subtotal||0)>0; })) return false;
-      var warrLines = codes.filter(function(c){ return /^WARR/i.test(c); }).length, otherLines = codes.length - warrLines;
-      var warrOpts = est.filter(function(e){ return /warrant/i.test(e.name||'') && !(+e.subtotal); }).length;
-      return (warrLines>0 && otherLines===0) || (est.length>0 && warrOpts===est.length);
-    })();
-    j._opp = !NO_OPTION_EXEMPT.test(j.jobType||'') && !d.warranty && !j._warrOnly && !d.recall && !!j.detail;
+    LPHCT.classify(j); // _rev, _opts, _warrOnly, _opp, _kind, _conv, _ctFollow, _sale -- see ct-rules.js
     j._check = /system check|maintenance|tune.?up/i.test(j.jobType||'') && !!j.detail;
     j._soldAmt = j.estimates.filter(function(e){return e.status==='Sold';}).reduce(function(s,e){return s+(e.subtotal||0);},0);
     j._hrs = d.hoursWorked||0;
@@ -219,28 +206,6 @@ tr{page-break-inside:avoid;}
     j._gt = j._exGT ? [] : j.invoices.flatMap(function(i){return i.items||[];}).filter(function(x){return /^GT-\d{4}-\d{4}$/i.test(x.code||'');}).map(function(x){return {x:x,m:gm[x.code+'|'+x.price]};});
     j._nr = /non.?repair/i.test(j.jobType||''); // a non-repair visit isn't counted as a job
     j._warn = j.flags.filter(function(f){return f.level==='warn';});
-    // SPP (system check) vs. Demand calls, counted the way the Nexstar C&T Mgr reports count them
-    // (the C&T is the source of truth for conversion and average sale):
-    //  - Calls run: opportunity calls in a System Check or Demand/Sewer Service business unit. COD system checks are a
-    //    separate C&T category and aren't counted. A $0 demand visit where nothing converted and no option was
-    //    presented isn't counted as a call run.
-    //  - Money calls: calls ServiceTitan marks converted, plus "Sold Work" follow-up jobs that brought in revenue
-    //    (the C&T counts those as money calls, not as calls run).
-    //  - Sales: invoiced revenue on all of the above, so average sale = revenue / money calls.
-    var bu=String(j.businessUnit||'');
-    var ctKind = (/system c|sys ck/i.test(bu) && !/cod/i.test(bu)) ? 'spp' : (/demand/i.test(bu) || /^sewer service/i.test(bu)) ? 'dem' : null;
-    j._soldWork = /sold work/i.test(j.jobType||'');
-    j._paidWarr = /warranty/i.test(j.jobType||'') && !d.warranty && (j._rev||0) > 0; // a "Warranty Repair" visit that charged the customer
-    j._ctFollow = ctKind && (j._soldWork || j._paidWarr) && (j._rev||0) > 0 ? ctKind : null;
-    j._kind = !j._opp ? null : ctKind;
-    if(j._kind==='dem' && !(j._rev>0) && !d.converted && j._opts===0) j._kind = null;
-    // Sewer C&T: a $0 Sewer Service call that didn't sell (camera inspection, drain call quoted only) isn't a call run.
-    if(j._kind==='dem' && /^sewer service/i.test(bu) && !(j._rev>0) && !d.converted) j._kind = null;
-    j._conv = !!d.converted;
-    // C&T: a system check where a repair task was billed is a money call even if ServiceTitan didn't mark it converted
-    // (e.g. a $69.64 minor service); selling only a retail product (R-... codes, like a bag of salt) doesn't count.
-    if(j._kind==='spp' && !j._conv && j._rev>0 && (j.invoices||[]).some(function(i){ return (i.items||[]).some(function(it){ return (+it.price||0)>0 && it.type==='Service' && !/^R-/i.test(it.code||''); }); })) j._conv = true;
-    j._sale = j._rev||0;
   }
   function stats(list){
     var s={jobs:list.filter(function(j){return !j._nr;}).length, nr:list.length-list.filter(function(j){return !j._nr;}).length, rev:0, opp:0, optSum:0, noOpt:0, checks:0, checksNo:0, est:0, sold:0, soldAmt:0, hrs:0, flagged:0, reviewed:0, aiIssues:0,
