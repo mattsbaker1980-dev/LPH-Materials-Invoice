@@ -139,6 +139,12 @@ td.low{opacity:.5}
 .rc-big{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
 .rc-meta{font-size:11px;color:#5d6b7e;font-variant-numeric:tabular-nums}.rc-meta b{color:#16202e}
 .rc-note{font-size:11px;color:#5d6b7e;font-style:italic;margin-top:4px}
+.rc-tile.has-best{display:flex;justify-content:space-between;gap:6px}
+.rc-best{text-align:right;border-left:1px dashed #cbd5e1;padding-left:8px;font-size:10px;color:#5d6b7e;text-transform:uppercase;letter-spacing:.04em;white-space:nowrap;align-self:center}
+.rc-best b{display:block;font-size:15px;color:#13294b;letter-spacing:0;text-transform:none;font-variant-numeric:tabular-nums}
+.rc-you{font-size:9.5px;color:#16a34a;text-transform:none;letter-spacing:0;font-weight:700}
+.rc-h3s{font-size:10.5px;font-weight:400;color:#5d6b7e;margin-left:6px}
+.rc-effrow{display:grid;grid-template-columns:1fr 2fr;gap:10px;align-items:start}
 .rc-charts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:6px}
 .rc-ct{font-size:11px;font-weight:600;color:#5d6b7e}
 .rc-key{display:flex;gap:14px;flex-wrap:wrap;font-size:10.5px;color:#5d6b7e;margin-top:6px}
@@ -270,6 +276,10 @@ td.low{opacity:.5}
     <div class="two">
       <div><div class="sub2" id="lc1-title">Conversion rate</div><div class="chart" id="line-conv"></div></div>
       <div><div class="sub2" id="lc2-title">Average sale</div><div class="chart" id="line-avg"></div></div>
+    </div>
+    <div class="two">
+      <div><div class="sub2" title="Sold hours ÷ hours paid from the C&amp;T, all call types combined">Efficiency <span style="font-weight:400;color:var(--muted)">(sold hours ÷ hours paid, all calls)</span></div><div class="chart" id="line-eff"></div></div>
+      <div></div>
     </div>
     <div class="sub2">Month by month</div>
     <div class="tablewrap"><table class="grid" id="month-table"></table></div>
@@ -1232,6 +1242,7 @@ function renderDetail() {
   $('detail-hint').textContent = (deptMode ? 'Showing the whole department — click a tech\'s name to see just them. ' : 'Click ' + ui.tech + '\'s name again (or ← Whole department) to go back to the department. ') + (widened ? 'Your date range is under 3 months, so the trend shows the 6 months ending ' + prettyDate(ui.to) + ' for context.' : 'Each month from ' + prettyDate(ui.from) + ' to ' + prettyDate(ui.to) + '. * = month still in progress.');
   lineChart($('line-conv'), pts, 'conv', fmtPct, g.conv, g.convMin, 'calls', 'pct');
   lineChart($('line-avg'), pts, 'avg', fmtUsd, g.avg, g.avgMin, 'sold', 'usd');
+  lineChart($('line-eff'), pts, 'eff', fmtPct, null, null, 'hp', 'pct');
   const head = '<thead><tr><th class="l">Month</th><th>Calls run</th><th>Money calls</th><th>Conversion</th><th>Avg sale</th><th>Revenue</th>' + (deptMode ? '' : '<th>Dept conversion</th><th>Dept avg sale</th>') + '</tr></thead>';
   const body = pts.map((p) => {
     const m = p.mine; const sc = status(m.conv, g.conv, g.convMin), sa = status(m.avg, g.avg, g.avgMin);
@@ -1284,7 +1295,7 @@ function lineChart(box, pts, key, fmt, goal, min, baseKey, unit) {
     const b = svg.getBoundingClientRect(); const sx = (e.clientX - b.left) * (W / b.width);
     const i = Math.max(0, Math.min(pts.length - 1, Math.floor((sx - m.l) / step)));
     const p = pts[i]; guide.setAttribute('x1', x(i)); guide.setAttribute('x2', x(i)); guide.style.display = '';
-    const mine = p.mine; const base = baseKey === 'calls' ? mine.calls + ' calls' : fmtNum(mine.sold) + ' sales';
+    const mine = p.mine; const base = baseKey === 'calls' ? mine.calls + ' calls' : baseKey === 'hp' ? fmtNum(mine.sh) + ' sold of ' + fmtNum(mine.hp) + ' paid hrs' : fmtNum(mine.sold) + ' sales';
     const bb = box.getBoundingClientRect();
     showTip(box, `<b>${esc(p.full)}</b>${esc(ui.label)}: ${fmt(mine[key])} ${mine[key] != null ? '<span class="m">(' + base + ')</span>' : ''}${mine[key] != null ? '<div>' + STATUS_TXT[status(mine[key], goal, min)] + '</div>' : ''}${ui.deptMode ? '' : '<div class="m">Department: ' + fmt(p.dep[key]) + '</div>'}<div class="m">Goal ${goal == null ? '—' : tickF(goal)} · Min ${min == null ? '—' : tickF(min)}</div>`, e.clientX - bb.left, e.clientY - bb.top);
   };
@@ -1508,8 +1519,8 @@ function periodLabel(from, to) {
 const MONTHS_LONG = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 function typesFor(dept) { return ['D', 'S'].filter((t) => agg(deptRecords(dept), t).calls > 0); }
 
-function rcChart(pts, key, goal, min, unit) {
-  const W = 380, H = 108, m = {l: 40, r: 64, t: 14, b: 18};
+function rcChart(pts, key, goal, min, unit, wide) {
+  const W = wide ? 520 : 380, H = 108, m = {l: 40, r: 64, t: 14, b: 18};
   const vals = [];
   pts.forEach((p) => { if (p.mine[key] != null) vals.push(p.mine[key]); if (p.dep[key] != null) vals.push(p.dep[key]); });
   if (goal != null) vals.push(goal); if (min != null) vals.push(min);
@@ -1566,10 +1577,15 @@ function buildReportCard(dept, tech) {
         else if (st === 'warn') focus.push({t: name + ': ' + fmt(val) + ' — ' + gapTxt(val, goal) + ' below the ' + fmt(goal) + ' goal', st, o: 1});
         else focus.push({t: name + ': ' + fmt(val) + ' — ' + gapTxt(val, min) + ' below the ' + fmt(min) + ' minimum (goal ' + fmt(goal) + ')', st, o: 0});
       }
-      return `<div class="rc-tile ${st}"><div class="rc-lbl">${label}</div><div class="rc-big">${fmt(val)}</div>
+      let best = '';
+      if (key === 'avg') {
+        const lead = peers.filter((a) => a.avg != null && a.sold >= 3).sort((a, b) => b.avg - a.avg)[0];
+        if (lead) best = `<div class="rc-best"><div>Dept best</div><b>${fmtUsd(lead.avg)}</b>${lead.t === tech ? '<div class="rc-you">that\'s you</div>' : ''}</div>`;
+      }
+      return `<div class="rc-tile ${st}${best ? ' has-best' : ''}"><div><div class="rc-lbl">${label}</div><div class="rc-big">${fmt(val)}</div>
         <div><span class="pill ${st}">${STATUS_TXT[st]}</span></div>
         <div class="rc-meta">Goal <b>${fmt(goal)}</b> · Min <b>${fmt(min)}</b></div>
-        <div class="rc-meta">Dept ${fmt(key === 'conv' ? dep.conv : dep.avg)}${rank(key) ? ' · Rank ' + rank(key) : ''}</div></div>`;
+        <div class="rc-meta">Dept ${fmt(key === 'conv' ? dep.conv : dep.avg)}${rank(key) ? ' · Rank ' + rank(key) : ''}</div></div>${best}</div>`;
     };
     const lowNote = mine.calls && mine.calls < LOW ? `<div class="rc-note">Only ${mine.calls} ${TYPE[type].toLowerCase()} this period, so treat these numbers with care.</div>` : '';
     blocks.push(`<div class="rc-block"><h3>${TYPE[type]}</h3>` + (mine.calls || mine.sold ? `
@@ -1583,7 +1599,28 @@ function buildReportCard(dept, tech) {
     blocks.push({type, pts, g});
   }
   focus.sort((a, b) => a.o - b.o);
-  const html = blocks.filter((b) => typeof b === 'string').join('');
+  // efficiency: sold hours / hours paid, all call types combined (one number per tech in the C&T)
+  const effMine = agg(recs.filter((r) => r.t === tech), 'D'), effDep = agg(recs, 'D');
+  const effPeers = [...new Set(recs.map((r) => r.t))].filter((t) => !isPlaceholder(t) && (cur.has(t) || t === tech))
+    .map((t) => Object.assign({t}, agg(recs.filter((r) => r.t === t), 'D'))).filter((a) => a.hp >= 8 && a.eff != null).sort((a, b) => b.eff - a.eff);
+  const effRank = effPeers.findIndex((a) => a.t === tech);
+  const effSt = effMine.eff == null || effDep.eff == null ? 'none' : effMine.eff >= effDep.eff ? 'ok' : 'warn';
+  const effPts = months.map((mm) => {
+    const s = iso(mm), e = iso(new Date(mm.getFullYear(), mm.getMonth() + 1, 0));
+    const rr = state.records.filter((r) => r.p === dept && r.d >= s && r.d <= e);
+    const partial = lastD && lastD >= s && lastD < e;
+    return {short: MONTHS[mm.getMonth()] + (partial ? '*' : ''), mine: agg(rr.filter((r) => r.t === tech), 'D'), dep: agg(rr, 'D')};
+  });
+  const effBlock = `<div class="rc-block"><h3>Efficiency <span class="rc-h3s">sold hours ÷ hours paid, all calls</span></h3>
+    <div class="rc-effrow">
+      <div class="rc-tile ${effSt}${effPeers[0] ? ' has-best' : ''}"><div><div class="rc-lbl">Sold-hour efficiency</div><div class="rc-big">${fmtPct(effMine.eff)}</div>
+        <div><span class="pill ${effSt === 'ok' ? 'ok' : effSt === 'warn' ? 'warn' : 'none'}">${effSt === 'ok' ? 'At or above dept' : effSt === 'warn' ? 'Below dept' : 'No hours'}</span></div>
+        <div class="rc-meta">${effMine.hp ? fmtNum(effMine.sh) + ' sold of ' + fmtNum(effMine.hp) + ' paid hrs' : '—'}</div>
+        <div class="rc-meta">Dept ${fmtPct(effDep.eff)}${effRank >= 0 ? ' · Rank #' + (effRank + 1) + ' of ' + effPeers.length : ''}</div></div>
+        ${effPeers[0] ? `<div class="rc-best"><div>Dept best</div><b>${fmtPct(effPeers[0].eff)}</b>${effPeers[0].t === tech ? '<div class="rc-you">that\'s you</div>' : ''}</div>` : ''}</div>
+      <div><div class="rc-ct">Efficiency — last 6 months</div><div data-chart="eff"></div></div>
+    </div></div>`;
+  const html = blocks.filter((b) => typeof b === 'string').join('') + effBlock;
   card.innerHTML = `
     <div class="rc-head">
       <div><div class="rc-co">LPH · ${DEPT[dept]} Service</div><h1>${esc(tech)}</h1><div class="rc-sub">Report card · ${esc(periodLabel(from, to))}</div></div>
@@ -1595,14 +1632,14 @@ function buildReportCard(dept, tech) {
     </div>
     ${html}
     <div class="rc-key"><span><i style="border-color:#2563eb"></i>${esc(tech)}</span><span><i class="d" style="border-color:#94a3b8"></i>Department</span><span><i class="d" style="border-color:${COLOR.ok}"></i>Goal</span><span><i class="d" style="border-color:${COLOR.bad}"></i>Minimum</span><span>* month in progress</span></div>
-    <div class="rc-notes"><div><h4>Manager notes</h4><div class="rc-lines"></div></div><div><h4>Goals for next month</h4><div class="rc-lines"></div></div></div>
     <div class="rc-sign"><div>Technician</div><div>Manager</div><div>Date</div></div>
-    <div class="rc-foot">Conversion = money calls ÷ calls run · Average sale = revenue ÷ money calls · Source: ${DEPT[dept]} C&amp;T Mgr reports · Generated ${prettyDate(iso(new Date()))}</div>`;
+    <div class="rc-foot">Conversion = money calls ÷ calls run · Average sale = revenue ÷ money calls · Efficiency = sold hours ÷ hours paid · Source: ${DEPT[dept]} C&amp;T Mgr reports · Generated ${prettyDate(iso(new Date()))}</div>`;
   blocks.filter((b) => typeof b !== 'string').forEach(({type, pts, g}) => {
     const c1 = card.querySelector(`[data-chart="${type}-conv"]`), c2 = card.querySelector(`[data-chart="${type}-avg"]`);
     if (c1) c1.appendChild(rcChart(pts, 'conv', g.conv, g.convMin, 'pct'));
     if (c2) c2.appendChild(rcChart(pts, 'avg', g.avg, g.avgMin, 'usd'));
   });
+  const ce = card.querySelector('[data-chart="eff"]'); if (ce) ce.appendChild(rcChart(effPts, 'eff', null, null, 'pct', true));
   return card;
 }
 
