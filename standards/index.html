@@ -41,7 +41,8 @@ button,input,select{font:inherit}
 .banner{margin-top:14px;background:var(--warn-bg);color:#7c3a06;border:1px solid #f7d58a;border-radius:10px;padding:10px 14px;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 .banner.est{background:#eef4ff;color:#1e3a8a;border-color:#bfd3fb}
 .tag.est{color:#1d4ed8;font-weight:600}
-.spark-wrap{margin:4px 0 0 30px;line-height:0}.spark{overflow:visible}
+.tcell{display:flex;align-items:center;justify-content:space-between;gap:16px}.tname{display:flex;align-items:center;white-space:nowrap}
+.spark-wrap{line-height:0;flex:none}.spark{overflow:visible}
 .trend{display:inline-block;width:22px;text-align:center;font-weight:800;margin-right:4px;cursor:help;font-size:13px}
 .trend.hot{color:#ea580c}.trend.up{color:var(--ok)}.trend.flat{color:#94a3b8}.trend.down{color:var(--bad)}.trend.cold{color:#1d4ed8}.trend.na{color:#cbd5e1}
 table.eq td{white-space:nowrap}table.eq td .r{font-weight:700}table.eq td .s{display:block;font-size:11px;color:var(--muted)}
@@ -995,7 +996,7 @@ function renderTeam() {
     const stand = (r.sc === 'none' && r.sa === 'none') ? '<span class="pill none">No goal set</span>' :
       `<span class="pill ${r.sc}">Conv: ${STATUS_TXT[r.sc]}</span> <span class="pill ${r.sa}">Avg: ${STATUS_TXT[r.sa]}</span>`;
     return `<tr class="tech${ui.tech === r.tech ? ' sel' : ''}" data-tech="${esc(r.tech)}">
-      <td class="l">${trendHtml(streak.get(r.tech))}<button class="rc-row" data-rc="${esc(r.tech)}" title="Download ${esc(r.tech)}'s report card (PDF)">⬇</button><span class="name">${esc(r.tech)}</span>${r.current ? '' : '<span class="tag">former</span>'}${r.est ? '<span class="tag est" title="Includes ServiceTitan estimates">incl. est.</span>' : ''}${sparkHtml(r.tech, sk)}</td>
+      <td class="l"><div class="tcell"><div class="tname">${trendHtml(streak.get(r.tech))}<button class="rc-row" data-rc="${esc(r.tech)}" title="Download ${esc(r.tech)}'s report card (PDF)">⬇</button><span class="name">${esc(r.tech)}</span>${r.current ? '' : '<span class="tag">former</span>'}${r.est ? '<span class="tag est" title="Includes ServiceTitan estimates">incl. est.</span>' : ''}</div>${sparkHtml(r.tech, sk)}</div></td>
       <td>${r.calls.toLocaleString()}</td><td>${fmtNum(r.sold)}</td>
       <td class="v-${r.sc}${lowC}">${fmtPct(r.conv)}</td><td class="v-${r.sa}${lowS}">${fmtUsd(r.avg)}</td>
       <td>${fmtUsd(r.rev)}</td><td class="${r.eff == null ? '' : dEff != null && r.eff >= dEff ? 'v-ok' : 'v-warn'}" title="${r.hp ? fmtNum(r.sh) + ' sold hours ÷ ' + fmtNum(r.hp) + ' hours paid' : 'No hours in the C&amp;T for this range'}">${fmtPct(r.eff)}</td><td class="l">${stand}</td></tr>`;
@@ -1030,7 +1031,7 @@ function streakFor(dept, type) {
 function sparkHtml(tech, sk) {
   const s = sk.map.get(tech); if (!sk.days) return '';
   const per = s ? s.perDay : sk.days.map((d) => ({d, a: {calls: 0, sold: 0}}));
-  const g = goalsFor(); const W = 142, H = 48, bw = 20, gap = 8, base = 37, top = 11, max = 100;
+  const g = goalsFor(); const W = 152, H = 56, bw = 22, gap = 8, base = 35, top = 11, max = 100;
   const y = (v) => base - (base - top) * Math.min(v, max) / max;
   let svg = `<svg class="spark" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(tech)} conversion, last 5 workdays">`;
   if (sk.dep && sk.dep.conv != null) svg += `<line x1="0" x2="${5 * (bw + gap) - gap}" y1="${y(sk.dep.conv)}" y2="${y(sk.dep.conv)}" stroke="#94a3b8" stroke-dasharray="3 2"><title>Department, same 5 days: ${fmtPct(sk.dep.conv)}</title></line>`;
@@ -1044,7 +1045,8 @@ function sparkHtml(tech, sk) {
     } else {
       svg += `<rect x="${x}" y="${base - 2}" width="${bw}" height="2" fill="#cbd5e1"><title>${esc(tip)}</title></rect>`;
     }
-    svg += `<text x="${x + bw / 2}" y="${H - 1}" text-anchor="middle" font-size="8.5" fill="#64748b">${lbl}</text>`;
+    svg += `<text x="${x + bw / 2}" y="${H - 11}" text-anchor="middle" font-size="8.5" font-weight="600" fill="#475569">${lbl}</text>`;
+    svg += `<text x="${x + bw / 2}" y="${H - 1}" text-anchor="middle" font-size="8.5" fill="#64748b">${dt.getMonth() + 1}/${dt.getDate()}</text>`;
   });
   return '<div class="spark-wrap" title="Conversion each of the last 5 workdays (bar = %, dashed line = department)">' + svg + '</svg></div>';
 }
