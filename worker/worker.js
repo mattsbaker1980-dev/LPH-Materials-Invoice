@@ -420,7 +420,7 @@ async function handleStandardsSave(token, body) {
   if (!['P', 'S'].includes(dept) || !/^\d{4}-\d{2}$/.test(month) || !Array.isArray(body.records)) return json({ ok: false, error: 'dept, month and records are required' }, 400);
   const recs = body.records.filter((r) => r && typeof r.t === 'string' && typeof r.d === 'string' && r.d.slice(0, 7) === month).map((r) => {
     const o = { p: dept, t: r.t.slice(0, 80), d: r.d.slice(0, 10) };
-    ['dc', 'dm', 'dr', 'sc', 'sm', 'sr'].forEach((k) => { if (typeof r[k] === 'number' && isFinite(r[k])) o[k] = r[k]; });
+    ['dc', 'dm', 'dr', 'sc', 'sm', 'sr', 'hp', 'sh'].forEach((k) => { if (typeof r[k] === 'number' && isFinite(r[k])) o[k] = r[k]; });
     return o;
   });
   const out = await ghUpdate(token, STANDARDS_PATH, (d) => {

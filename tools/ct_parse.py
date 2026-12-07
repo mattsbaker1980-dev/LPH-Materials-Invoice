@@ -1,7 +1,7 @@
 """Parse one C&T tech sheet read through the Microsoft 365 connector (tab-separated text) into day records.
 Same rules as the tool's in-browser importer."""
 import json, re, sys, datetime as dt, calendar
-LAB={'DEMAND CALLS':'dc','DEMAND MONEY CALLS':'dm','DEMAND REVENUE':'dr','SPP CALLS':'sc','SPP MONEY CALLS':'sm','SPP REVENUE':'sr'}
+LAB={'HOURS PAID':'hp','SOLD HOURS':'sh','DEMAND CALLS':'dc','DEMAND MONEY CALLS':'dm','DEMAND REVENUE':'dr','SPP CALLS':'sc','SPP MONEY CALLS':'sm','SPP REVENUE':'sr'}
 def col_index(ref):
     n=0
     for ch in ref: n=n*26+ord(ch)-64
@@ -25,8 +25,15 @@ def sheets(text):
         out.append((name.replace(' [hidden]',''), [[]]*(r0-1) + rows))
     return out
 def num(v):
-    try: return float(str(v).replace(',','').replace('$',''))
+    s=str(v if v is not None else '').strip()
+    m=re.search(r'\[[=≈]\s*(-?[\d.]+(?:[eE][-+]?\d+)?)\s*%?\]', s)   # exact stored value, e.g. "1.26  [=1.2639]"
+    if m: s=m.group(1)
+    s=s.replace(',','').replace('$','').strip()
+    neg=s.startswith('(') and s.endswith(')')
+    if neg: s=s[1:-1]
+    try: x=float(s)
     except: return None
+    return -x if neg else x
 def todate(v):
     s=str(v).strip()
     if re.fullmatch(r'\d{5}(\.0+)?', s): return dt.date(1899,12,30)+dt.timedelta(days=int(float(s)))
@@ -45,9 +52,9 @@ def parse_tech(name, rows, year, month):
     cell=lambda r,c: rows[r][c] if r<len(rows) and c<len(rows[r]) else ''
     if 'Individual Performance' not in ' '.join(rows[1] if len(rows)>1 else []): return None, []
     hdr=rows[0]
-    starts=[i for i,v in enumerate(hdr) if re.match(r'Week \d',str(v))]
-    c0=next((i for i,v in enumerate(hdr) if v=='Monthly Summary'),None)
-    tc=next((i for i,v in enumerate(rows[3]) if v=='MONTHLY'),None) if len(rows)>3 else None
+    starts=[i for i,v in enumerate(hdr) if re.match(r'Week \d',str(v).strip())]
+    c0=next((i for i,v in enumerate(hdr) if str(v).strip()=='Monthly Summary'),None)
+    tc=next((i for i,v in enumerate(rows[3]) if str(v).strip()=='MONTHLY'),None) if len(rows)>3 else None
     mstart=dt.date(year,month,1); mend=dt.date(year,month,calendar.monthrange(year,month)[1])
     totals={}
     if c0 is not None and tc is not None:
