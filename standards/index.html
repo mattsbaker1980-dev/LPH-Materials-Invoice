@@ -1578,9 +1578,11 @@ function buildReportCard(dept, tech) {
         else focus.push({t: name + ': ' + fmt(val) + ' — ' + gapTxt(val, min) + ' below the ' + fmt(min) + ' minimum (goal ' + fmt(goal) + ')', st, o: 0});
       }
       let best = '';
-      if (key === 'avg') {
-        const lead = peers.filter((a) => a.avg != null && a.sold >= 3).sort((a, b) => b.avg - a.avg)[0];
-        if (lead) best = `<div class="rc-best"><div>Dept best</div><b>${fmtUsd(lead.avg)}</b>${lead.t === tech ? '<div class="rc-you">that\'s you</div>' : ''}</div>`;
+      {
+        const lead = key === 'avg'
+          ? peers.filter((a) => a.avg != null && a.sold >= 3).sort((a, b) => b.avg - a.avg)[0]
+          : peers.filter((a) => a.conv != null && a.calls >= 5).sort((a, b) => b.conv - a.conv)[0];
+        if (lead) best = `<div class="rc-best"><div>Dept best</div><b>${fmt(lead[key])}</b>${lead.t === tech ? '<div class="rc-you">that\'s you</div>' : ''}</div>`;
       }
       return `<div class="rc-tile ${st}${best ? ' has-best' : ''}"><div><div class="rc-lbl">${label}</div><div class="rc-big">${fmt(val)}</div>
         <div><span class="pill ${st}">${STATUS_TXT[st]}</span></div>
