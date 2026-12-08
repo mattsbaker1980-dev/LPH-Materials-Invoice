@@ -96,6 +96,23 @@ td.low{opacity:.5}
 .foot{color:var(--muted);font-size:12px;margin-top:22px;text-align:center}
 .modal-bg{position:fixed;inset:0;background:rgba(15,23,42,.45);display:none;align-items:flex-start;justify-content:center;padding:60px 16px;z-index:50;overflow:auto}
 .modal-bg.open{display:flex}
+.who-opts{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 10px}
+.who-opts .btn{min-width:110px;justify-content:center}
+.who-other{display:flex;gap:8px;align-items:center}
+.who-other input{flex:1;padding:8px 10px;border:1px solid var(--line,#d8dee8);border-radius:8px;font:inherit}
+.whochip{font-size:12px;color:#fff;opacity:.85;background:none;border:0;cursor:pointer;text-decoration:underline;padding:0 0 0 8px}
+.u-sum{width:100%;border-collapse:collapse;font-size:13px;margin-top:10px}
+.u-sum th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);font-weight:600;padding:6px 8px;border-bottom:1px solid #e5e9f0}
+.u-sum td{padding:7px 8px;border-bottom:1px solid #eef1f5;vertical-align:middle}
+.u-sum td.n{text-align:right;font-variant-numeric:tabular-nums}
+.u-strip{display:flex;gap:2px}
+.u-strip i{width:9px;height:18px;border-radius:2px;background:#eef1f5;display:block}
+.u-strip i.l1{background:#bfdbfe}.u-strip i.l2{background:#60a5fa}.u-strip i.l3{background:#1d4ed8}
+.u-strip i.we{opacity:.45}
+.u-log{max-height:260px;overflow:auto;font-size:12.5px;margin-top:6px;border:1px solid #eef1f5;border-radius:8px}
+.u-log div{padding:5px 10px;border-bottom:1px solid #f3f5f8;display:grid;grid-template-columns:130px 110px 1fr;gap:8px}
+.u-log div:nth-child(odd){background:#fafbfc}
+.u-none{color:var(--muted);font-size:13px;padding:14px 0}
 .modal{background:#fff;border-radius:14px;max-width:760px;width:100%;box-shadow:0 20px 50px rgba(0,0,0,.25);padding:22px 24px}
 .modal h3{margin:0 0 4px;font-size:18px}
 .modal .x{float:right;border:0;background:none;font-size:22px;cursor:pointer;color:var(--muted);line-height:1}
@@ -170,12 +187,13 @@ td.low{opacity:.5}
   <div>
     <h1>LPH Minimum Standards</h1>
     <div class="sub" id="subline"></div>
-    <div class="sync" id="sync">Loading shared data…</div>
+    <div class="sync" id="sync">Loading shared data…</div><button class="whochip" id="who-chip" style="display:none"></button>
   </div>
   <div class="top-actions">
     <button class="btn primary" id="btn-import">⬆ Import C&amp;T reports</button>
     <button class="btn" id="btn-goals">🎯 Goals &amp; minimums</button>
     <button class="btn" id="btn-data">🗂 Data &amp; backup</button>
+    <button class="btn" id="btn-usage" style="display:none">📊 Usage</button>
   </div>
 </div>
 
@@ -334,6 +352,27 @@ td.low{opacity:.5}
       <input type="file" id="restore-file" accept=".json" style="display:none">
       <button class="btn primary" id="btn-backup">Download backup</button>
     </div>
+  </div>
+</div>
+
+<!-- Who's viewing (asked once per browser) -->
+<div class="modal-bg" id="m-who">
+  <div class="modal" style="max-width:480px">
+    <h3>Who's viewing?</h3>
+    <div style="color:var(--muted);font-size:13px">Pick your name once. This browser will remember it.</div>
+    <div class="who-opts" id="who-opts"></div>
+    <div class="who-other"><input id="who-input" placeholder="Someone else? Type your name" maxlength="40"><button class="btn primary" id="who-go">Continue</button></div>
+  </div>
+</div>
+
+<!-- Usage (Matt only) -->
+<div class="modal-bg" id="m-usage">
+  <div class="modal" style="max-width:900px">
+    <button class="x" data-close>×</button>
+    <h3>Who's using this page</h3>
+    <div style="color:var(--muted);font-size:13px" id="u-note">Loading…</div>
+    <div style="display:flex;gap:14px;align-items:center;margin-top:8px;font-size:13px"><label><input type="checkbox" id="u-hideme" checked> Hide my own visits</label></div>
+    <div id="u-body"></div>
   </div>
 </div>
 
@@ -827,7 +866,7 @@ async function loadShared() {
   if (ui.preset) applyPreset(ui.preset); render();
 }
 async function pushSettings(okMsg) {
-  try { const j = await api('settings', {goals: state.goals, roster: state.roster || {}}); adoptShared(j.data); syncOk(); toast(okMsg + ' for everyone'); }
+  try { const j = await api('settings', {goals: state.goals, roster: state.roster || {}}); adoptShared(j.data); syncOk(); toast(okMsg + ' for everyone'); track('settings', okMsg); }
   catch (e) { toast('Saved on this computer only — couldn\'t reach shared data: ' + e.message); }
 }
 const ui = {dept: 'P', type: 'D', from: null, to: null, preset: 'ytd', tech: null, former: false, sort: {key: 'conv', dir: -1}};
@@ -1211,7 +1250,9 @@ function selectTech(t) {
   if (ui.tech === t) { ui.tech = null; renderTeam(); renderDetail(); return; }
   ui.tech = t; renderTeam(); renderDetail(); $('detail').scrollIntoView({behavior: 'smooth', block: 'start'});
 }
+let lastTracked = '';
 function renderDetail() {
+  { const k = ui.tech ? ui.tech + ' · ' + DEPT[ui.dept] : ''; if (k && k !== lastTracked) track('tech', k); lastTracked = k; }
   const all = teamRows().map((r) => r.tech).sort();
   const cur = currentTechs(ui.dept);
   // include techs with any history in this dept for the select
@@ -1391,6 +1432,7 @@ async function importFiles(files) {
       line.textContent = (res.warnings.length ? '⚠ ' : '✓ ') + msg + (res.warnings.length ? ' — ' + res.warnings.length + ' total(s) did not match, check the file: ' + res.warnings.slice(0, 2).join('; ') : '');
       line.textContent = '… saving ' + label + ' to the shared data';
       const j = await api('save', {dept, month: ym, records: res.records, note: f.name + ' → ' + msg});
+      track('import', f.name);
       adoptShared(j.data); syncOk();
       line.className = res.warnings.length ? 'w' : 'g';
       line.textContent = (res.warnings.length ? '⚠ ' : '✓ ') + msg + ' · saved for everyone' + (res.warnings.length ? ' — ' + res.warnings.length + ' total(s) did not match, check the file: ' + res.warnings.slice(0, 2).join('; ') : '');
@@ -1459,7 +1501,7 @@ function download(name, text) { const a = document.createElement('a'); a.href = 
 
 // ---------- modals / toast ----------
 function openModal(id) { $(id).classList.add('open'); }
-function closeModals() { document.querySelectorAll('.modal-bg').forEach((m) => m.classList.remove('open')); }
+function closeModals() { document.querySelectorAll('.modal-bg').forEach((m) => { if (m.id === 'm-who' && !whoName) return; m.classList.remove('open'); }); }
 let toastT; function toast(s) { const t = $('toast'); t.textContent = s; t.style.display = 'block'; clearTimeout(toastT); toastT = setTimeout(() => t.style.display = 'none', 3200); }
 
 // ---------- wiring ----------
@@ -1485,7 +1527,7 @@ $('btn-data').addEventListener('click', () => { renderData(); openModal('m-data'
 $('goals-save').addEventListener('click', saveGoals);
 $('goals-default').addEventListener('click', () => { const keep = state.goals; state.goals = clone(DEFAULT_GOALS); renderGoals(); state.goals = keep; });
 document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', closeModals));
-document.querySelectorAll('.modal-bg').forEach((m) => m.addEventListener('click', (e) => { if (e.target === m) closeModals(); }));
+document.querySelectorAll('.modal-bg').forEach((m) => m.addEventListener('click', (e) => { if (e.target === m && m.id !== 'm-who') closeModals(); }));
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModals(); });
 const drop = $('drop');
 drop.addEventListener('click', () => $('file').click());
@@ -1664,6 +1706,7 @@ async function printReportCards(techs) {
       pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', (8.5 - w) / 2, 0.4, w, h);
     }
     pdf.save(title.replace(/[\\/:*?"<>|]/g, '-') + '.pdf');
+    track('report', (techs.length === 1 ? techs[0] : techs.length + ' techs') + ' · ' + DEPT[ui.dept] + ' · ' + periodLabel(ui.from, ui.to));
     toast(techs.length > 1 ? 'Report cards downloaded' : 'Report card downloaded');
   } catch (err) {
     toast('Could not build the PDF: ' + (err && err.message ? err.message : err));
@@ -1680,8 +1723,72 @@ $('btn-rc-all').addEventListener('click', () => {
   printReportCards(names);
 });
 
+// ---------- usage tracking ----------
+const OWNER_NAME = 'Matt';
+const WHO_NAMES = ['Matt', 'Larry', 'Austin'];
+const ls = {get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }};
+let whoName = ls.get('lph-ms-who') || '';
+let deviceId = ls.get('lph-ms-device');
+if (!deviceId) { deviceId = Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4); ls.set('lph-ms-device', deviceId); }
+function track(ev, detail) {
+  if (!whoName) return;
+  try { fetch(API + 'track', {method: 'POST', keepalive: true, headers: {'Content-Type': 'application/json'}, body: JSON.stringify({who: whoName, device: deviceId, ev, detail: detail || ''})}).catch(() => {}); } catch (e) {}
+}
+function showWho() {
+  const chip = $('who-chip'); chip.style.display = whoName ? '' : 'none'; chip.textContent = 'Viewing as ' + whoName + ' · change';
+  $('btn-usage').style.display = whoName === OWNER_NAME ? '' : 'none';
+}
+function setWho(n) {
+  n = String(n || '').trim().slice(0, 40); if (!n) return;
+  const first = !whoName; whoName = n; ls.set('lph-ms-who', n); $('m-who').classList.remove('open'); showWho();
+  track(first ? 'open' : 'rename', first ? '' : n);
+}
+$('who-opts').innerHTML = WHO_NAMES.map((n) => `<button class="btn" data-who="${n}">${n}</button>`).join('');
+$('who-opts').addEventListener('click', (e) => { const b = e.target.closest('[data-who]'); if (b) setWho(b.dataset.who); });
+$('who-go').addEventListener('click', () => setWho($('who-input').value));
+$('who-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') setWho(e.target.value); });
+$('who-chip').addEventListener('click', () => { $('who-input').value = ''; $('m-who').classList.add('open'); });
+
+const EV_TXT = {open: 'Opened the page', tech: 'Viewed', report: 'Downloaded report card', import: 'Imported C&T', settings: 'Changed settings', rename: 'Switched name to'};
+let usageRows = null;
+async function loadUsage() {
+  $('u-note').textContent = 'Loading…'; $('u-body').innerHTML = '';
+  try { usageRows = (await api('usage', {days: 90})).rows; renderUsage(); }
+  catch (err) { $('u-note').textContent = 'Could not load usage: ' + err.message + '. The Worker may need the update with the usage routes.'; }
+}
+function renderUsage() {
+  const hideMe = $('u-hideme').checked;
+  const rows = usageRows.filter((r) => !(hideMe && r.who === OWNER_NAME));
+  const first = usageRows.length ? Math.min(...usageRows.map((r) => r.at)) : null;
+  $('u-note').textContent = usageRows.length ? `Tracking since ${new Date(first).toLocaleDateString([], {month: 'short', day: 'numeric', year: 'numeric'})}. Last 90 days shown. A visit is one page open. Each square in the strip is one day: darker means more visits, faded squares are weekends.` : 'No visits recorded yet. Tracking starts the first time each person opens the page and picks their name.';
+  if (!rows.length) { $('u-body').innerHTML = usageRows.length ? '<div class="u-none">Nobody but you has opened it yet.</div>' : ''; return; }
+  const now = Date.now(), DAY = 864e5;
+  const dayKey = (ms) => { const d = new Date(ms); return d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate(); };
+  const days = []; for (let i = 29; i >= 0; i--) { const d = new Date(now - i * DAY); days.push({k: dayKey(d), we: d.getDay() === 0 || d.getDay() === 6, lbl: d.toLocaleDateString([], {weekday: 'short', month: 'numeric', day: 'numeric'})}); }
+  const people = [...new Set(rows.map((r) => r.who))];
+  const stats = people.map((w) => {
+    const mine = rows.filter((r) => r.who === w), opens = mine.filter((r) => r.ev === 'open');
+    const per = {}; opens.forEach((r) => { const k = dayKey(r.at); per[k] = (per[k] || 0) + 1; });
+    return {w, last: Math.max(...mine.map((r) => r.at)), o7: opens.filter((r) => r.at >= now - 7 * DAY).length, o30: opens.filter((r) => r.at >= now - 30 * DAY).length,
+      days30: Object.keys(per).filter((k) => days.some((d) => d.k === k)).length, techs: new Set(mine.filter((r) => r.ev === 'tech').map((r) => r.detail)).size,
+      reports: mine.filter((r) => r.ev === 'report').length, devices: new Set(mine.map((r) => r.device)).size, per};
+  }).sort((a, b) => b.last - a.last);
+  const ago = (ms) => { const m = Math.round((now - ms) / 6e4); return m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' hr ago' : Math.round(m / 1440) + ' days ago'; };
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+  const strip = (s) => '<div class="u-strip">' + days.map((d) => { const n = s.per[d.k] || 0; return `<i class="${n >= 3 ? 'l3' : n === 2 ? 'l2' : n ? 'l1' : ''}${d.we ? ' we' : ''}" title="${d.lbl}: ${n} visit${n === 1 ? '' : 's'}"></i>`; }).join('') + '</div>';
+  let h = `<table class="u-sum"><tr><th>Person</th><th>Last seen</th><th class="n">Visits 7d</th><th class="n">Visits 30d</th><th class="n">Days used (30d)</th><th class="n">Techs looked at</th><th class="n">Report cards</th><th>Last 30 days</th></tr>`;
+  stats.forEach((s) => { h += `<tr><td><b>${esc(s.w)}</b>${s.devices > 1 ? `<div style="font-size:11px;color:var(--muted)">${s.devices} computers/browsers</div>` : ''}</td><td>${ago(s.last)}</td><td class="n">${s.o7}</td><td class="n">${s.o30}</td><td class="n">${s.days30}</td><td class="n">${s.techs}</td><td class="n">${s.reports}</td><td>${strip(s)}</td></tr>`; });
+  h += '</table><div class="sub2" style="margin-top:18px">Recent activity</div><div class="u-log">';
+  rows.slice(0, 150).forEach((r) => { h += `<div><span>${new Date(r.at).toLocaleString([], {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'})}</span><b>${esc(r.who)}</b><span>${EV_TXT[r.ev] || esc(r.ev)}${r.detail ? ' ' + esc(r.detail) : ''}</span></div>`; });
+  $('u-body').innerHTML = h + '</div>';
+}
+$('btn-usage').addEventListener('click', () => { openModal('m-usage'); loadUsage(); });
+$('u-hideme').addEventListener('change', () => { if (usageRows) renderUsage(); });
+
 applyPreset('ytd');
 render();
+showWho();
+if (whoName) track('open'); else $('m-who').classList.add('open');
 loadShared();
 loadPlaceholders();
 </script>

@@ -15,6 +15,7 @@
 //
 //   /api/state, /api/state/status, /api/state/note, /api/state/log   Job Review marks + notes (Cloudflare D1, see below)
 //   /api/standards/get|save|settings|replace                         Minimum Standards shared data (data/standards/data.json)
+//   /api/standards/track|usage                                       Minimum Standards usage log (Cloudflare D1)
 //   /api/opps, /api/opps/save                                       Opportunity tracker status + notes (Cloudflare D1)
 //
 // Required binding: DB — a Cloudflare D1 database (Settings -> Bindings -> D1 database, variable name DB).
@@ -187,6 +188,7 @@ async function ensureSchema(db) {
     db.prepare('CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)'),
     db.prepare('CREATE TABLE IF NOT EXISTS opp_state (job TEXT PRIMARY KEY, status TEXT, reason TEXT, next_date TEXT, updated_at INTEGER, updated_by TEXT)'),
     db.prepare('CREATE TABLE IF NOT EXISTS opp_notes (id INTEGER PRIMARY KEY AUTOINCREMENT, job TEXT, at INTEGER, by TEXT, kind TEXT, text TEXT)'),
+    db.prepare('CREATE TABLE IF NOT EXISTS std_usage (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, who TEXT, device TEXT, ev TEXT, detail TEXT, ua TEXT, city TEXT)'),
   ]);
   schemaReady = true;
 }
@@ -390,7 +392,30 @@ async function oppBackup(env) {
   } catch (e) { /* best effort */ }
 }
 
+// Minimum Standards usage log: who opened the page and what they did.
+//   /api/standards/track  { who, device, ev, detail }   -> { ok }
+//   /api/standards/usage  { days? }                      -> { ok, rows:[{at,who,device,ev,detail,ua,city}] }
+async function handleStdTrack(env, body, ctx, request) {
+  const s = (v, n) => String(v == null ? '' : v).slice(0, n);
+  const ev = s(body.ev, 30);
+  if (!ev) return json({ ok: false, error: 'ev is required' }, 400);
+  const h = request ? request.headers : new Headers();
+  const cf = (request && request.cf) || {};
+  const city = [cf.city, cf.regionCode].filter(Boolean).join(', ');
+  await env.DB.prepare('INSERT INTO std_usage (at, who, device, ev, detail, ua, city) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .bind(Date.now(), s(body.who, 60), s(body.device, 40), ev, s(body.detail, 200), s(h.get('user-agent'), 200), s(city, 60)).run();
+  return json({ ok: true });
+}
+async function handleStdUsage(env, body) {
+  const days = Math.min(Math.max(Number(body.days) || 90, 1), 365);
+  const r = await env.DB.prepare('SELECT at, who, device, ev, detail, ua, city FROM std_usage WHERE at >= ? ORDER BY at DESC LIMIT 5000')
+    .bind(Date.now() - days * 864e5).all();
+  return json({ ok: true, rows: r.results || [] });
+}
+
 const STATE_ROUTES = {
+  '/api/standards/track': handleStdTrack,
+  '/api/standards/usage': handleStdUsage,
   '/api/opps': handleOpps,
   '/api/opps/save': handleOppsSave,
   '/api/state': handleState,
@@ -478,7 +503,7 @@ export default {
         await ensureSchema(env.DB);
         let body = {};
         try { body = await request.json(); } catch (e) { body = {}; }
-        return await STATE_ROUTES[url.pathname](env, body, ctx);
+        return await STATE_ROUTES[url.pathname](env, body, ctx, request);
       }
       if (url.pathname === '/api/materials-jobs-clear') {
         return await handleJobsClear(env.GITHUB_TOKEN);
