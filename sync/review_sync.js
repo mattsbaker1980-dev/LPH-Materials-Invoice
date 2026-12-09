@@ -674,7 +674,14 @@ function computeFlags(job, ctx) {
   // Purchased for the job (PO/bill) but not recorded as materials used on the invoice -> job costing is off.
   const invMatCost = job.invoices.reduce((s, i) => s + (i.materialCost || 0), 0);
   if (poCost >= 100 && invTotal > 0 && invMatCost < poCost * 0.25) {
-    add('po_not_recorded', 'warn', `$${Math.round(poCost).toLocaleString()} purchased on PO, only $${Math.round(invMatCost).toLocaleString()} recorded as materials used`);
+    // also count what the linked job (where the work was sold / the follow-up job) recorded
+    const lk = job.linkedCosts || [];
+    const lkMat = lk.reduce((t, x) => t + (x.mat || 0), 0), lkPo = lk.reduce((t, x) => t + (x.po || 0), 0);
+    const where = (x) => `job ${x.job}${x.sold ? ' where this was sold' : ' that did the follow-up work'}`;
+    if (!lk.length || invMatCost + lkMat < (poCost + lkPo) * 0.25) {
+      const also = lk.length ? ` (also checked ${lk.map((x) => `${where(x)}: $${Math.round(x.mat).toLocaleString()} recorded there`).join('; ')})` : '';
+      add('po_not_recorded', 'warn', `$${Math.round(poCost).toLocaleString()} purchased on PO, only $${Math.round(invMatCost).toLocaleString()} recorded as materials used${also}`);
+    }
   }
   // --- materials that normally go with a billed task but weren't recorded (learned from history + pricebook links)
   if (ctx.matRules && job.invoices.length) {
@@ -747,6 +754,24 @@ function reviewFingerprint(job) {
 // follow-up job for the same customer where it was billed.
 const custKey = (s) => String(s || '').toLowerCase().replace(/[^a-z]/g, '');
 const posItems = (j) => j.invoices.flatMap((i) => i.items || []).filter((x) => x.price > 0).reduce((a, x) => a + x.price, 0);
+// For the "PO not recorded as materials" check: what the linked job(s) recorded. A follow-up job is linked to the
+// visit where its work was sold (fromEstimate), and a selling visit to the job(s) that did the work (soldWork).
+// Saved on the job so any later recompute (review_ai, po_data) can use it without loading the other month.
+function linkCosts(jobs) {
+  const by = new Map(jobs.map((j) => [j.jobNumber, j]));
+  const mat = (j) => j.invoices.reduce((t, i) => t + (i.materialCost || 0), 0);
+  const po = (j) => j.invoices.reduce((t, i) => t + (i.poCost || 0) + (i.billCost || 0), 0);
+  for (const j of jobs) {
+    const ids = new Set();
+    if (j.fromEstimate && j.fromEstimate.jobNumber) ids.add(String(j.fromEstimate.jobNumber));
+    (j.soldWork || []).forEach((x) => x.jobNumber && ids.add(String(x.jobNumber)));
+    ids.delete(j.jobNumber);
+    const list = [...ids].map((k) => by.get(k)).filter(Boolean)
+      .map((o) => ({ job: o.jobNumber, mat: Math.round(mat(o) * 100) / 100, po: Math.round(po(o) * 100) / 100, sold: !!(j.fromEstimate && String(j.fromEstimate.jobNumber) === o.jobNumber) }));
+    if (list.length) j.linkedCosts = list; else if (!ids.size) delete j.linkedCosts;
+  }
+}
+
 function linkSoldWork(jobs) {
   const byCust = {};
   jobs.forEach((j) => { delete j.soldWork; delete j.fromEstimate; (byCust[custKey(j.customer)] = byCust[custKey(j.customer)] || []).push(j); });
@@ -1057,6 +1082,7 @@ async function main() {
   const near = (m, d) => { const [y, mm] = m.split('-').map(Number); const t = new Date(Date.UTC(y, mm - 1 + d, 1)); return t.toISOString().slice(0, 7); };
   for (const m of touched) for (const n of [near(m, -1), near(m, 1)]) if (index.months.includes(n)) { await loadMonth(n); monthCache[n].dirty = true; }
   linkSoldWork(Object.values(monthCache).flatMap((b) => Object.values(b.data.jobs)));
+  linkCosts(Object.values(monthCache).flatMap((b) => Object.values(b.data.jobs)));
   linkLeads(Object.values(monthCache).flatMap((b) => Object.values(b.data.jobs)));
 
   // 4. recompute flags for every touched month (medians are per month)
@@ -1187,4 +1213,4 @@ async function writeLog(store, log) {
 
 if (require.main === module) main().catch((e) => { console.error('FATAL', e.stack || e.message); process.exit(1); });
 
-module.exports = { parsePoRefresh, writeRefresh, REFRESH, purchaseKey, buildOpportunities, writeOpportunities, replacePairs, tierOf, expectedHours, taskHoursMap, isWrapper, sellerOf, INSTALLERS, DEMAND_CALL, matFootprint, addCounts, deriveRules, workTasks, repairTasks, taskTimeOf, deptOf, NOT_TASK, WRAPPER, writeMonth, splitMonth, linkSoldWork, linkLeads, readWorkbook, makeCols, detect, PARSERS, computeFlags, summaryNotBilled, reviewFingerprint, recomputeMonth, median, makeStore, DIR };
+module.exports = { linkCosts, parsePoRefresh, writeRefresh, REFRESH, purchaseKey, buildOpportunities, writeOpportunities, replacePairs, tierOf, expectedHours, taskHoursMap, isWrapper, sellerOf, INSTALLERS, DEMAND_CALL, matFootprint, addCounts, deriveRules, workTasks, repairTasks, taskTimeOf, deptOf, NOT_TASK, WRAPPER, writeMonth, splitMonth, linkSoldWork, linkLeads, readWorkbook, makeCols, detect, PARSERS, computeFlags, summaryNotBilled, reviewFingerprint, recomputeMonth, median, makeStore, DIR };
