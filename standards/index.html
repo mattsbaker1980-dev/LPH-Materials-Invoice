@@ -844,7 +844,7 @@ function saveState() {
   catch (e) { toast('Your browser blocked saving. Use Data & backup → Download backup to keep imports.'); }
 }
 // ---------- shared data (Cloudflare Worker -> data/standards/data.json in the GitHub repo) ----------
-const API = (location.hostname.endsWith('.pages.dev') ? '' : 'https://lph-materials-invoice.mattsbaker1980.workers.dev') + '/api/standards/';
+const API = (/github\.io$/.test(location.hostname) || !location.hostname ? 'https://lph-materials-invoice.mattsbaker1980.workers.dev' : '') + '/api/standards/';
 async function api(path, body) {
   const r = await fetch(API + path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body || {})});
   const j = await r.json().catch(() => ({ok: false, error: 'Unexpected response (' + r.status + ')'}));

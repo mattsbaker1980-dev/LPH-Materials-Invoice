@@ -485,6 +485,8 @@ const ROUTES = {
  
 export default {
   async fetch(request, env, ctx) {
+    // Site files (pages, data) are served from static assets; only /api/* runs the code below.
+    if (!new URL(request.url).pathname.startsWith('/api/') && env.ASSETS) return env.ASSETS.fetch(request);
     if (request.method === 'OPTIONS') {
       return new Response(null, { status: 204, headers: corsHeaders() });
     }

@@ -1,0 +1,11 @@
+.git
+.github
+node_modules
+worker
+sync
+tools
+functions
+*.md
+package.json
+package-lock.json
+.assetsignore

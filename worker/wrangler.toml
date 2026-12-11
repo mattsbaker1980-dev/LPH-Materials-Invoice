@@ -2,6 +2,13 @@ name = "lph-materials-invoice"
 main = "worker.js"
 compatibility_date = "2024-09-01"
 
+# The whole Job Review site (pages + data) is served by this Worker too, so Cloudflare Access can protect
+# pages, data and the /api routes together on one address. Files listed in ../.assetsignore are not served.
+[assets]
+directory = "../"
+binding = "ASSETS"
+not_found_handling = "404-page"
+
 # Job Review marks + notes database (Cloudflare D1)
 [[d1_databases]]
 binding = "DB"
