@@ -298,7 +298,7 @@ tr.reviewed td{opacity:.72;}
   var HOW_AI = 'Found by reading the tech\u2019s write-up against the invoice. Confirm in ServiceTitan.';
   var NO_OPTION_EXEMPT = /(sold work|non-repair|install(?!.*estimate)|warranty|recall|callback|punch|permit|inspection only|follow up)/i;
 
-  var WORKER_URL = 'https://lph-materials-invoice.mattsbaker1980.workers.dev';
+  var WORKER_URL = (location.hostname.endsWith('.pages.dev') ? '' : 'https://lph-materials-invoice.mattsbaker1980.workers.dev');
   var statuses = {}; // jobNumber -> 'pass' | 'fail' (shared with the Materials vs Invoice page)
   var hideZero = tryLS('jr_hideZero')==='1';
   var notes = {}; // jobNumber -> {concern, positive, at}

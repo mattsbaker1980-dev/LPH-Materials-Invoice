@@ -206,7 +206,7 @@ tr.detail td{background:#FFFCF9;padding:0;}
 
 <script>
 (function(){
-  var API = 'https://lph-materials-invoice.mattsbaker1980.workers.dev';
+  var API = (location.hostname.endsWith('.pages.dev') ? '' : 'https://lph-materials-invoice.mattsbaker1980.workers.dev');
   var ST = 'https://go.servicetitan.com/#/Job/Index/';
   var STATUS = [
     ['presented','Options Presented'],['contacted','Contacted – Waiting on Customer'],['scheduled','Follow-up Scheduled'],['sold','Sold'],['lost','Lost']

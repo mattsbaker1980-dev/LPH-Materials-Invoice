@@ -129,7 +129,7 @@ tr{page-break-inside:avoid;}
       Object.values(d.jobs).forEach(function(j){ var c=j.completionDate||''; if(c<from||c>to) return; if(t) applyText(j,(t.jobs||{})[j.jobNumber]); all.push(j); });
     }
     var notes={}, status={}, excused={};
-    var st = await fetch('https://lph-materials-invoice.mattsbaker1980.workers.dev/api/state', {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'}).then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; });
+    var st = await fetch((location.hostname.endsWith('.pages.dev') ? '' : 'https://lph-materials-invoice.mattsbaker1980.workers.dev') + '/api/state', {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'}).then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; });
     if(st && st.ok){
       // Reviewed marks + notes from the Worker's database
       status = st.statuses || {};

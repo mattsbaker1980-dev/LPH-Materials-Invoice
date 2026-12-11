@@ -174,7 +174,7 @@ tr.detail .card{margin:0;}
 
 <script>
 (function(){
-  var WORKER_URL = 'https://lph-materials-invoice.mattsbaker1980.workers.dev';
+  var WORKER_URL = (location.hostname.endsWith('.pages.dev') ? '' : 'https://lph-materials-invoice.mattsbaker1980.workers.dev');
   var ST = 'https://go.servicetitan.com/#/';
   var DEPTS = ['All','HVAC Service','HVAC Install','Plumbing','Electrical','Sewer Service','Sewer Install','General'];
   function $(id){ return document.getElementById(id); }
